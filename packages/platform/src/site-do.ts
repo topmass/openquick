@@ -81,6 +81,7 @@ export class SiteDO extends DurableObject<Env> {
       if (path === '/upload/register' && method === 'POST') return this.registerUpload(request);
       if (path === '/destroy' && method === 'POST') return this.destroy();
       if (path === '/usage') return this.usage();
+      if (path === '/db' || path === '/db/') return this.listCollections(request);
       if (path.startsWith('/db/')) return this.handleDb(request, url);
       if (path === '/upload' && method === 'POST') return this.handleUpload(request, url);
       if (path.startsWith('/upload/')) return this.serveUpload(path.slice('/upload/'.length));
@@ -339,6 +340,22 @@ export class SiteDO extends DurableObject<Env> {
   }
 
   // ---------- database ----------
+
+  private listCollections(request: Request): Response {
+    if (request.method !== 'GET') return err(405, 'method not allowed');
+    const rows = this.sql
+      .exec(
+        'SELECT collection, COUNT(*) AS count, MAX(updated_at) AS updated_at FROM documents GROUP BY collection ORDER BY collection',
+      )
+      .toArray();
+    return json({
+      collections: rows.map((r) => ({
+        name: r.collection as string,
+        count: r.count as number,
+        updatedAt: r.updated_at as number,
+      })),
+    });
+  }
 
   private async handleDb(request: Request, url: URL): Promise<Response> {
     const parts = url.pathname.slice('/db/'.length).split('/');
