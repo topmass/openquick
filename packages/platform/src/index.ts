@@ -386,7 +386,7 @@ async function handleApi(request: Request, env: Env, target: SiteTarget, url: UR
       headers: {
         ...cors,
         'access-control-allow-methods': 'GET,POST,PATCH,DELETE,OPTIONS',
-        'access-control-allow-headers': 'content-type',
+        'access-control-allow-headers': 'content-type, authorization',
         'access-control-max-age': '86400',
       },
     });
@@ -399,6 +399,14 @@ async function handleApi(request: Request, env: Env, target: SiteTarget, url: UR
       return err(426, 'expected websocket upgrade');
     }
     return siteStub(env, site).fetch(forward(request, '/ws'));
+  }
+
+  if (api === '/db' || api === '/db/') {
+    const denied = await checkToken(request, env);
+    if (denied) return withCors(denied, cors);
+    if (request.method !== 'GET') return err(405, 'method not allowed', cors);
+    const res = await siteStub(env, site).fetch(forward(request, '/db'));
+    return withCors(res, cors);
   }
 
   if (api.startsWith('/db/')) {
