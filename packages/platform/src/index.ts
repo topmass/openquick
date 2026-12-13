@@ -1,4 +1,4 @@
-import { parseHostConfig, resolveTarget, isValidSiteName, type Target } from './routing';
+import { injectBaseHref, parseHostConfig, resolveTarget, isValidSiteName, type Target } from './routing';
 import { SiteDO } from './site-do';
 import {
   MAX_R2_FILE,
@@ -360,6 +360,7 @@ async function handleSite(request: Request, env: Env, target: SiteTarget, url: U
   const res = await siteStub(env, site).fetch(
     forward(request, `/asset?path=${encodeURIComponent(sitePath)}`, {}),
   );
+  const isRootHtml = res.headers.get('x-oq-root-html') === '1';
   const r2Hash = res.headers.get('x-oq-r2');
   if (res.ok && r2Hash) {
     return serveR2(env, r2SiteKey(site, r2Hash), request, {
@@ -370,9 +371,15 @@ async function handleSite(request: Request, env: Env, target: SiteTarget, url: U
     });
   }
   const headers = new Headers(res.headers);
+  headers.delete('x-oq-root-html');
   headers.set('cache-control', 'no-cache');
   headers.set('access-control-allow-origin', '*');
   if (request.method === 'HEAD') return new Response(null, { status: res.status, headers });
+  if (isRootHtml && res.status === 200) {
+    const html = injectBaseHref(await res.text(), target.base);
+    headers.delete('content-length');
+    return new Response(html, { status: 200, headers });
+  }
   return new Response(res.body, { status: res.status, headers });
 }
 

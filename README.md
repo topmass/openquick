@@ -87,6 +87,10 @@ const { url: img } = await quick.ai.image('a watercolor fox');
 
 // Identity
 const me = await quick.id();   // stable anonymous id (+ email behind Cloudflare Access)
+
+// SPA routing – clean /path URLs, Back/Forward & deeplinks in every URL mode
+quick.route({ '/': showHome, '/posts/:id': ({ params }) => showPost(params.id) });
+quick.route.go('/posts/123');
 ```
 
 No schemas, no migrations, no API keys, no per-site provisioning. `oquick init` also drops an

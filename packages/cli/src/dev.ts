@@ -1,6 +1,7 @@
 import { createServer } from 'node:http';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join, normalize, resolve } from 'node:path';
+import { injectBaseHref, isSpaNavigation } from '../../platform/src/routing';
 import { requireConfig } from './config';
 import { resolveSiteName } from './deploy';
 import { bold, contentType, cyan, dim, fail } from './util';
@@ -22,6 +23,7 @@ export async function dev(dirArg: string | undefined, flags: Record<string, stri
   const server = createServer((req, res) => {
     const url = new URL(req.url ?? '/', `http://localhost:${port}`);
     let pathname = decodeURIComponent(url.pathname);
+    const rawPathname = pathname;
 
     if (pathname === '/__quick.js') {
       res.writeHead(200, { 'content-type': 'application/javascript;charset=utf-8' });
@@ -32,14 +34,36 @@ export async function dev(dirArg: string | undefined, flags: Record<string, stri
     if (pathname.endsWith('/')) pathname += 'index.html';
     const candidates = [pathname, `${pathname}/index.html`];
     for (const candidate of candidates) {
-      const file = join(dir, normalize(candidate).replace(/^([/\\])+/, ''));
+      const rel = normalize(candidate).replace(/^([/\\])+/, '');
+      const file = join(dir, rel);
       if (!file.startsWith(dir)) break;
       if (existsSync(file) && statSync(file).isFile()) {
         res.writeHead(200, { 'content-type': contentType(file), 'cache-control': 'no-store' });
-        res.end(readFileSync(file));
+        if (rel === 'index.html') {
+          res.end(injectBaseHref(readFileSync(file, 'utf8'), ''));
+        } else {
+          res.end(readFileSync(file));
+        }
         return;
       }
     }
+
+    const custom404 = join(dir, '404.html');
+    if (existsSync(custom404) && statSync(custom404).isFile()) {
+      res.writeHead(404, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+      res.end(readFileSync(custom404));
+      return;
+    }
+
+    if (isSpaNavigation(rawPathname, req.headers.accept)) {
+      const indexFile = join(dir, 'index.html');
+      if (existsSync(indexFile) && statSync(indexFile).isFile()) {
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+        res.end(injectBaseHref(readFileSync(indexFile, 'utf8'), ''));
+        return;
+      }
+    }
+
     res.writeHead(404, { 'content-type': 'text/plain' });
     res.end('not found');
   });

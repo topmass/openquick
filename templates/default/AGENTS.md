@@ -8,9 +8,13 @@ Backend functionality (database, realtime, files, AI) comes from the zero-config
 
 ## Rules
 
-- **Use relative URLs** for every asset and link (`css/app.css`, not `/css/app.css`). Sites can be
-  served under a path prefix, so absolute paths break.
-- `index.html` is the entry point. `404.html` (optional) is served for missing paths.
+- **Use relative URLs** for every asset (`css/app.css`, not `/css/app.css`). Sites can be served
+  under a path prefix (`/<site>/`), and the platform automatically injects a site-root `<base>` tag
+  so relative assets work from nested routes too.
+- **Use `quick.route` for multi-view / detail navigation** so the browser Back/Forward buttons and
+  shareable `/path` deeplinks work across subdomain, path-prefix, and `oquick dev` URL modes.
+- `index.html` is the entry point (and serves extensionless SPA routes automatically unless you
+  supply a custom `404.html`).
 - No server-side code. Everything runs in the browser; `quick.js` is the backend.
 - Files up to 95 MB each (25 MB if the platform has no R2 bucket; big files spill to R2
   automatically – no configuration needed). Don't commit `node_modules`; there is no npm here.
@@ -94,6 +98,27 @@ quick.id.setName('Matt');         // shown to others in channels/presence
 ```
 
 `me.email` is set only when the platform runs behind Cloudflare Access.
+
+### Routing – zero-config SPA `/path` URLs, Back/Forward, and deeplinks
+
+Never call `history.pushState(null, '', '/foo')` directly (a leading `/` drops the `/<site>` prefix
+in path mode). Use `quick.route` instead:
+
+```js
+quick.route({
+  '/': () => renderHome(),
+  '/posts/:id': ({ params, query }) => renderPost(params.id, query.get('tab')),
+  '*': ({ path }) => renderNotFound(path),
+});
+
+quick.route.go('/posts/abc');                       // pushState (auto-prefixes /<site> if needed)
+quick.route.go('/posts/abc?tab=edit', { replace: true });
+quick.route.back('/');                              // history.back() in-app, else fallback '/'
+const { path, query, hash } = quick.route.current();
+```
+
+Plain left-clicks on same-site `<a href="posts/abc">` links are intercepted automatically while
+`quick.route(...)` is active.
 
 ## Deploying
 

@@ -3,6 +3,8 @@
 //   <script src="__quick.js"></script>
 // and window.quick gives you a database, realtime, files, AI and channels.
 
+import { createRouter } from './route';
+
 type Doc = Record<string, unknown> & { id: string; createdAt: number; updatedAt: number };
 type DbHandlers = { onCreate?: (doc: Doc) => void; onUpdate?: (doc: Doc) => void; onDelete?: (id: string) => void };
 type From = { cid: string; name: string | null };
@@ -295,6 +297,7 @@ type PresenceEvent = { ev: 'join' | 'leave' | 'you'; who: From; members: From[] 
   };
 
   // ---------- export ----------
+  const route = createRouter(base);
   const quick = {
     base,
     db: { collection },
@@ -302,6 +305,7 @@ type PresenceEvent = { ev: 'join' | 'leave' | 'you'; who: From; members: From[] 
     files,
     ai,
     id,
+    route,
     get cid() {
       return myCid;
     },

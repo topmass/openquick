@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
-import { assetCandidates } from './routing';
+import { assetCandidates, isSpaNavigation } from './routing';
 import { limitsFromEnv, MAX_DO_FILE, MAX_R2_FILE, SPILL_THRESHOLD, type Env } from './env';
 
 const CHUNK_SIZE = 1_500_000; // well under the 2 MB SQLite per-value limit
@@ -108,19 +108,7 @@ export class SiteDO extends DurableObject<Env> {
         | { hash: string; size: number; content_type: string; storage: string }
         | undefined;
       if (!row) continue;
-      const etag = `"${row.hash}"`;
-      if (inm === etag) return new Response(null, { status: 304, headers: { etag } });
-      if (row.storage === 'r2') {
-        // Body lives in the shared bucket – hand the worker a marker to stream it.
-        return new Response(null, {
-          status: 200,
-          headers: { 'content-type': row.content_type, etag, 'x-oq-r2': row.hash },
-        });
-      }
-      return new Response(this.readChunks('asset_chunks', 'hash', row.hash, row.size), {
-        status: 200,
-        headers: { 'content-type': row.content_type, etag },
-      });
+      return this.serveAssetRow(row, inm, key === 'index.html');
     }
 
     const notFound = this.sql
@@ -132,8 +120,39 @@ export class SiteDO extends DurableObject<Env> {
         headers: { 'content-type': notFound.content_type },
       });
     }
+
+    if (isSpaNavigation(sitePath, request.headers.get('accept'))) {
+      const index = this.sql
+        .exec('SELECT hash, size, content_type, storage FROM assets WHERE path = ?', 'index.html')
+        .toArray()[0] as
+        | { hash: string; size: number; content_type: string; storage: string }
+        | undefined;
+      if (index) return this.serveAssetRow(index, inm, true);
+    }
+
     const empty = this.sql.exec('SELECT COUNT(*) AS c FROM assets').one().c as number;
     return err(404, empty === 0 ? 'site has no files yet' : 'file not found');
+  }
+
+  private serveAssetRow(
+    row: { hash: string; size: number; content_type: string; storage: string },
+    inm: string | null,
+    isRootIndex: boolean,
+  ): Response {
+    const etag = `"${row.hash}"`;
+    if (inm === etag) return new Response(null, { status: 304, headers: { etag } });
+    const extra: Record<string, string> = isRootIndex ? { 'x-oq-root-html': '1' } : {};
+    if (row.storage === 'r2') {
+      // Body lives in the shared bucket – hand the worker a marker to stream it.
+      return new Response(null, {
+        status: 200,
+        headers: { 'content-type': row.content_type, etag, 'x-oq-r2': row.hash, ...extra },
+      });
+    }
+    return new Response(this.readChunks('asset_chunks', 'hash', row.hash, row.size), {
+      status: 200,
+      headers: { 'content-type': row.content_type, etag, ...extra },
+    });
   }
 
   private readChunks(table: string, keyCol: string, key: string, size: number): Uint8Array {

@@ -73,3 +73,55 @@ export function assetCandidates(sitePath: string): string[] {
   if (!last.includes('.')) return [p, `${p}/index.html`];
   return [p];
 }
+
+/**
+ * True when a missed asset path should fall back to the site's root index.html:
+ * an HTML document navigation (`Accept: text/html`) to an extensionless route
+ * that is not a reserved `/__` platform/SDK endpoint.
+ */
+export function isSpaNavigation(sitePath: string, accept?: string | null): boolean {
+  if (sitePath === '/' || sitePath.startsWith('/__')) return false;
+  let p = sitePath.replace(/^\/+/, '');
+  try {
+    p = decodeURIComponent(p);
+  } catch {
+    /* keep raw */
+  }
+  const last = p.replace(/\/+$/, '').split('/').pop() ?? '';
+  if (!last || last.includes('.')) return false;
+  return (accept ?? '').includes('text/html');
+}
+
+/**
+ * Inject `<base href="...">` pointing at the site root so relative asset URLs
+ * (`css/app.css`, `__quick.js`) resolve cleanly from nested SPA routes in both
+ * subdomain (`base = ""`) and path-prefix (`base = "/mysite"`) modes.
+ * Leaves documents that already declare `<base>` untouched.
+ */
+export function injectBaseHref(html: string, base: string): string {
+  if (/<base\b/i.test(html)) return html;
+  const href = `${base.replace(/\/+$/, '')}/`
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+  const tag = `<base href="${href}">`;
+  const headMatch = /<head(\s[^>]*)?>/i.exec(html);
+  if (headMatch) {
+    const at = headMatch.index + headMatch[0].length;
+    return html.slice(0, at) + tag + html.slice(at);
+  }
+  const htmlMatch = /<html(\s[^>]*)?>/i.exec(html);
+  if (htmlMatch) {
+    const at = htmlMatch.index + htmlMatch[0].length;
+    return `${html.slice(0, at)}<head>${tag}</head>${html.slice(at)}`;
+  }
+  const doctypeMatch = /^<!doctype[^>]*>/i.exec(html);
+  if (doctypeMatch) {
+    const at = doctypeMatch[0].length;
+    return html.slice(0, at) + tag + html.slice(at);
+  }
+  return tag + html;
+}
+
