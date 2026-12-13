@@ -195,6 +195,11 @@ describe('SDK quick.route helpers', () => {
     expect(applyMountPrefix('/posts/42?tab=edit', '/mysite')).toBe('/mysite/posts/42?tab=edit');
     expect(applyMountPrefix('posts/42', '')).toBe('/posts/42');
     expect(applyMountPrefix('?tab=2', '/mysite')).toBe('/mysite/?tab=2');
+    // Route sharing the same leading segment as the site mount prefix must stay symmetric
+    expect(applyMountPrefix('/notes/spa-routing', '/notes')).toBe('/notes/notes/spa-routing');
+    expect(stripMountPrefix('/notes/notes/spa-routing', '/notes')).toBe('/notes/spa-routing');
+    expect(applyMountPrefix('/notes', '/notes')).toBe('/notes/notes');
+    expect(stripMountPrefix('/notes/notes', '/notes')).toBe('/notes');
   });
 
   it('matches exact, parameterized, and wildcard route patterns', () => {

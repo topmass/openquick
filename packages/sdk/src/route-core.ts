@@ -31,9 +31,6 @@ export function applyMountPrefix(to: string, mountPrefix: string): string {
   if (!raw || raw === '/') return `${mountPrefix}/`;
   if (raw.startsWith('?') || raw.startsWith('#')) return `${mountPrefix}/${raw}`;
   const normalized = raw.startsWith('/') ? raw : `/${raw}`;
-  if (mountPrefix && (normalized === mountPrefix || normalized.startsWith(`${mountPrefix}/`))) {
-    return normalized;
-  }
   return `${mountPrefix}${normalized}`;
 }
 
