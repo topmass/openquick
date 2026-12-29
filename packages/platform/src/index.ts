@@ -417,7 +417,7 @@ async function handleApi(request: Request, env: Env, target: SiteTarget, url: UR
   }
 
   if (api.startsWith('/db/')) {
-    const res = await siteStub(env, site).fetch(forward(request, api));
+    const res = await siteStub(env, site).fetch(forward(request, `${api}${url.search}`));
     return withCors(res, cors);
   }
 

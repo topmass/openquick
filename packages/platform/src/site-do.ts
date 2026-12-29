@@ -390,22 +390,57 @@ export class SiteDO extends DurableObject<Env> {
     }
 
     if (method === 'GET') {
-      const limit = Math.min(Number(url.searchParams.get('limit')) || 100, 1000);
-      const offset = Number(url.searchParams.get('offset')) || 0;
-      const order = url.searchParams.get('order') === 'desc' ? 'DESC' : 'ASC';
+      const rawLimit = Number(url.searchParams.get('limit'));
+      const limit =
+        Number.isFinite(rawLimit) && rawLimit > 0 ? Math.max(1, Math.min(Math.floor(rawLimit), 1000)) : 100;
+      const rawOffset = Number(url.searchParams.get('offset'));
+      const offset = Number.isFinite(rawOffset) && rawOffset > 0 ? Math.floor(rawOffset) : 0;
+      const order = url.searchParams.get('order')?.toLowerCase() === 'desc' ? 'DESC' : 'ASC';
       let where = 'collection = ?';
       const params: (string | number)[] = [collection];
       const filterRaw = url.searchParams.get('filter');
       if (filterRaw) {
-        let filter: Record<string, unknown>;
+        let parsed: unknown;
         try {
-          filter = JSON.parse(filterRaw);
+          parsed = JSON.parse(filterRaw);
         } catch {
           return err(400, 'filter must be JSON');
         }
-        for (const [k, v] of Object.entries(filter).slice(0, 8)) {
-          where += ` AND json_extract(json, '$.' || ?) = ?`;
-          params.push(k, typeof v === 'boolean' ? Number(v) : (v as string | number));
+        if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+          return err(400, 'filter must be a JSON object');
+        }
+        for (const [k, v] of Object.entries(parsed).slice(0, 8)) {
+          if (
+            v !== null &&
+            typeof v !== 'string' &&
+            typeof v !== 'boolean' &&
+            !(typeof v === 'number' && Number.isFinite(v))
+          ) {
+            return err(400, 'filter values must be string, number, boolean, or null');
+          }
+          if (k === 'id') {
+            if (typeof v === 'string') {
+              where += ' AND id = ?';
+              params.push(v);
+            } else {
+              where += ' AND 0';
+            }
+            continue;
+          }
+          const jsonPath = `$.${JSON.stringify(k)}`;
+          if (v === null) {
+            where += ' AND json_type(json, ?) = ?';
+            params.push(jsonPath, 'null');
+          } else if (typeof v === 'boolean') {
+            where += ' AND json_type(json, ?) = ?';
+            params.push(jsonPath, v ? 'true' : 'false');
+          } else if (typeof v === 'number') {
+            where += " AND json_type(json, ?) IN ('integer', 'real') AND json_extract(json, ?) = ?";
+            params.push(jsonPath, jsonPath, v);
+          } else {
+            where += ' AND json_type(json, ?) = ? AND json_extract(json, ?) = ?';
+            params.push(jsonPath, 'text', jsonPath, v);
+          }
         }
       }
       const rows = this.sql
