@@ -51,6 +51,7 @@ export class SiteDO extends DurableObject<Env> {
       CREATE TABLE IF NOT EXISTS staged_manifest(upload_id TEXT PRIMARY KEY, manifest TEXT NOT NULL, created_at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS staged_chunks(upload_id TEXT NOT NULL, hash TEXT NOT NULL, idx INTEGER NOT NULL, data BLOB NOT NULL, PRIMARY KEY(upload_id, hash, idx));
       CREATE TABLE IF NOT EXISTS documents(collection TEXT NOT NULL, id TEXT NOT NULL, json TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY(collection, id));
+      CREATE INDEX IF NOT EXISTS idx_documents_col_created ON documents(collection, created_at, id);
       CREATE TABLE IF NOT EXISTS uploads(id TEXT PRIMARY KEY, name TEXT NOT NULL, content_type TEXT NOT NULL, size INTEGER NOT NULL, created_at INTEGER NOT NULL, storage TEXT NOT NULL DEFAULT 'do');
       CREATE TABLE IF NOT EXISTS upload_chunks(id TEXT NOT NULL, idx INTEGER NOT NULL, data BLOB NOT NULL, PRIMARY KEY(id, idx));
       CREATE TABLE IF NOT EXISTS counters(key TEXT PRIMARY KEY, day TEXT NOT NULL, count INTEGER NOT NULL);
