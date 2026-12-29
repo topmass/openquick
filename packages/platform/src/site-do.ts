@@ -395,7 +395,8 @@ export class SiteDO extends DurableObject<Env> {
       const limit =
         Number.isFinite(rawLimit) && rawLimit > 0 ? Math.max(1, Math.min(Math.floor(rawLimit), 1000)) : 100;
       const rawOffset = Number(url.searchParams.get('offset'));
-      const offset = Number.isFinite(rawOffset) && rawOffset > 0 ? Math.floor(rawOffset) : 0;
+      const offset =
+        Number.isFinite(rawOffset) && rawOffset > 0 ? Math.min(Math.floor(rawOffset), Number.MAX_SAFE_INTEGER) : 0;
       const order = url.searchParams.get('order')?.toLowerCase() === 'desc' ? 'DESC' : 'ASC';
       let where = 'collection = ?';
       const params: (string | number)[] = [collection];

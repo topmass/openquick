@@ -192,6 +192,9 @@ function createFakeSql() {
         }
         const limit = bindings[bIdx++] as number;
         const offset = bindings[bIdx++] as number;
+        if (!Number.isSafeInteger(limit) || !Number.isSafeInteger(offset)) {
+          throw new Error('datatype mismatch');
+        }
 
         const matched = [...docs.values()].filter((d) => {
           if (d.collection !== col) return false;
@@ -795,6 +798,14 @@ describe('Worker /__api/db/:collection query forwarding and filtering', () => {
     expect(negOffsetRes.status).toBe(200);
     const negOffsetBody = (await negOffsetRes.json()) as { docs: { id: string }[] };
     expect(negOffsetBody.docs.map((d) => d.id)).toEqual(['b-0000', 'b-0001']);
+
+    // Extreme finite offsets clamp to MAX_SAFE_INTEGER instead of failing SQLite binding.
+    const hugeOffsetRes = await worker.fetch(
+      new Request('https://mysite.quick.example.com/__api/db/bulk?limit=2&offset=1e20'),
+      env,
+    );
+    expect(hugeOffsetRes.status).toBe(200);
+    expect(((await hugeOffsetRes.json()) as { docs: unknown[] }).docs).toEqual([]);
 
     // Invalid filter payloads return 400.
     const invalidFilters = [
